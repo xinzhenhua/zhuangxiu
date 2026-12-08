@@ -41,7 +41,7 @@ var C = { accent: '#6d4aff', danger: '#d14343', warn: '#9a6408', info: '#3d6cb5'
 var charts = {};
 var UI = {
   view: 'home', sheet: null, batch: false, selected: new Set(), milestones: [],
-  chart: 'profit', txKind: 'all', recvKind: 'all', query: '', pendingImport: null
+  chart: 'profit', txKind: 'all', recvKind: 'all', query: '', homeKw: '', pendingImport: null
 };
 
 function icon(name) {
@@ -525,6 +525,7 @@ function renderNav() {
   }
 }
 function renderChips() {
+  if (UI.view === 'home') { $('chips').innerHTML = ''; return; }
   var html = '';
   if (Filter.time.type !== 'all' && Filter.range()) html += '<span class="chip time">时间 ' + esc(Filter.label()) + '<button type="button" data-clear-time aria-label="清除时间">×</button></span>';
   Filter.selected.forEach(function (code) {
@@ -581,6 +582,28 @@ function projectCard(s) {
     '</' + tag + '>';
 }
 
+function homeScope() {
+  var times = ['all', 'today', 'yesterday', 'week', 'month', 'quarter', 'custom'].map(function (t) {
+    var label = t === 'custom' ? '自定义' : TIME_LABELS[t];
+    return '<button type="button" data-time="' + t + '" class="' + (Filter.time.type === t ? 'on' : '') + '">' + label + '</button>';
+  }).join('');
+  var kw = (UI.homeKw || '').trim().toLowerCase();
+  var projects = Store.projects.filter(function (p) {
+    return !kw || p.name.toLowerCase().indexOf(kw) >= 0 || p.code.toLowerCase().indexOf(kw) >= 0;
+  });
+  var chips = projects.map(function (p) {
+    var on = Filter.selected.has(p.code);
+    return '<button type="button" class="proj-chip' + (on ? ' on' : '') + '" data-scope="' + esc(p.code) + '"><span>' + esc(p.name) + '</span></button>';
+  }).join('');
+  var dates = '';
+  if (Filter.time.type === 'custom') {
+    var r = Filter.range();
+    var start = Filter.time.startDate || (r ? r.start : addDays(today(), -29));
+    var end = Filter.time.endDate || (r ? r.end : today());
+    dates = '<div class="dates scope-dates"><input type="date" id="customStart" value="' + esc(start) + '"><span>至</span><input type="date" id="customEnd" value="' + esc(end) + '"></div><button type="button" class="btn primary block" id="applyCustom">应用这段日期</button>';
+  }
+  return '<section class="scope"><div class="finder"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="6"/><path d="M20 20l-3.5-3.5"/></svg><input id="homeQuery" value="' + esc(UI.homeKw || '') + '" placeholder="搜索项目" autocomplete="off" enterkeyhint="search"></div><div class="time-grid">' + times + '</div>' + dates + '<div class="scope-projects">' + (chips || '<span class="muted">没有这个项目</span>') + '</div><p class="hint">不选项目就是全部。点项目名只看这一项，再点一次取消。</p></section>';
+}
 function renderHome(stats) {
   var contract = sum(stats, function (s) { return s.contract; });
   var income = sum(stats, function (s) { return s.income; });
@@ -595,7 +618,7 @@ function renderHome(stats) {
   if (!Store.projects.length) {
     return banner + '<div class="empty"><strong>还没有项目</strong>先建一个工地账。示例数据只写在这台设备上，方便看版式。<div><button type="button" class="btn primary" data-act="new-project">新建项目</button> <button type="button" class="btn" data-demo>载入示例</button></div></div>';
   }
-  return banner +
+  return banner + homeScope() +
     '<section class="hero"><div class="label">毛利润 · 已结算</div><div class="num ' + (net >= 0 ? 'pos' : 'neg') + '">' + money(net) + '</div><div class="hint">收入 − 支出' + (Filter.time.type === 'all' ? '' : ' · 当前为' + esc(Filter.label())) + '</div></section>' +
     '<section class="stats">' +
     stat('合同总额', money(contract), '') + stat('总收入', money(income), 'pos') + stat('总支出', money(expense), 'neg') + stat('毛利润', money(gross), gross >= 0 ? 'pos' : 'neg') +
@@ -1156,7 +1179,24 @@ function bind() {
     var time = e.target.closest('[data-time]');
     if (time) {
       time.parentElement.querySelectorAll('button').forEach(function (b) { b.classList.toggle('on', b === time); });
-      if (time.dataset.time !== 'custom') setTime(time.dataset.time);
+      if (time.dataset.time === 'custom') {
+        Filter.time = { type: 'custom', startDate: Filter.time.startDate, endDate: Filter.time.endDate };
+        Filter.save();
+        if (!$('filterList')) render();
+        return;
+      }
+      setTime(time.dataset.time); return;
+    }
+    var scope = e.target.closest('[data-scope]');
+    if (scope) {
+      var code = scope.dataset.scope;
+      if (Filter.selected.has(code)) Filter.selected.delete(code); else Filter.selected.add(code);
+      Filter.save();
+      var typed = ($('homeQuery') && $('homeQuery').value) || '';
+      UI.homeKw = typed;
+      render();
+      var box = $('homeQuery');
+      if (box) { box.focus(); box.setSelectionRange(typed.length, typed.length); }
       return;
     }
     if (e.target.id === 'selVisible') {
@@ -1229,6 +1269,20 @@ function bind() {
     }
   });
   document.addEventListener('input', function (e) {
+    if (e.target.id === 'homeQuery') {
+      UI.homeKw = e.target.value;
+      var holder = document.querySelector('.scope-projects');
+      if (!holder) return;
+      var kw = UI.homeKw.trim().toLowerCase();
+      var projects = Store.projects.filter(function (p) {
+        return !kw || p.name.toLowerCase().indexOf(kw) >= 0 || p.code.toLowerCase().indexOf(kw) >= 0;
+      });
+      holder.innerHTML = projects.length ? projects.map(function (p) {
+        var on = Filter.selected.has(p.code);
+        return '<button type="button" class="proj-chip' + (on ? ' on' : '') + '" data-scope="' + esc(p.code) + '"><span>' + esc(p.name) + '</span></button>';
+      }).join('') : '<span class="muted">没有这个项目</span>';
+      return;
+    }
     if (e.target.id === 'projQuery') {
       UI.query = e.target.value;
       var stats = shownProjects(computeStats());
@@ -1373,7 +1427,6 @@ async function loadSeedIfEmpty() {
 var booted = false;
 async function init() {
   if (booted) return; booted = true;
-  $('filterBtn').innerHTML = icon('filter') + '<i class="badge" id="filterBadge" hidden></i>';
   $('syncBtn').innerHTML = icon('cloud') + '<i class="dot"></i>';
   $('moreBtn').innerHTML = icon('more');
   $('fab').innerHTML = icon('plus');
