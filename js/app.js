@@ -37,7 +37,7 @@ var STATUS = {
   normal: { cls: 'b-normal', text: '正常' }
 };
 var DEFAULTS = { owner: 'xinzhenhua', repo: 'zhuangxiu-data', branch: 'main', path: 'ledger.json', token: '' };
-var C = { accent: '#3dce92', danger: '#ff7676', warn: '#e7b65a', info: '#8ebfff', gray: '#4d5a54' };
+var C = { accent: '#6d4aff', danger: '#d14343', warn: '#9a6408', info: '#3d6cb5', gray: '#d9d0f0' };
 var charts = {};
 var UI = {
   view: 'home', sheet: null, batch: false, selected: new Set(), milestones: [],
@@ -688,14 +688,16 @@ function setupCharts() {
   if (!window.Chart || setupCharts.done) return;
   setupCharts.done = true;
   if (window.ChartDataLabels) { Chart.register(ChartDataLabels); Chart.defaults.plugins.datalabels.display = false; }
-  Chart.defaults.color = '#93a29b';
-  Chart.defaults.borderColor = 'rgba(255,255,255,.06)';
+  Chart.defaults.color = '#5c5470';
+  Chart.defaults.borderColor = 'rgba(76,42,140,.08)';
   Chart.defaults.font.family = getComputedStyle(document.body).fontFamily;
   Chart.defaults.font.size = 12;
   Chart.defaults.plugins.legend.labels.usePointStyle = true;
   Chart.defaults.plugins.legend.labels.boxWidth = 8;
-  Chart.defaults.plugins.tooltip.backgroundColor = '#28302c';
-  Chart.defaults.plugins.tooltip.borderColor = 'rgba(255,255,255,.1)';
+  Chart.defaults.plugins.tooltip.backgroundColor = '#2a2148';
+  Chart.defaults.plugins.tooltip.borderColor = 'rgba(255,255,255,.12)';
+  Chart.defaults.plugins.tooltip.titleColor = '#ffffff';
+  Chart.defaults.plugins.tooltip.bodyColor = '#f3eefb';
   Chart.defaults.plugins.tooltip.borderWidth = 1;
   Chart.defaults.plugins.tooltip.padding = 10;
   Chart.defaults.plugins.tooltip.cornerRadius = 10;
@@ -716,7 +718,7 @@ function draw(id, cfg, opt) {
 }
 var tipMoney = function (ctx) { return ctx.dataset.label + ': ' + money(ctx.parsed[ctx.chart.options.indexAxis === 'y' ? 'x' : 'y']); };
 var catTick = function (n) { return function (v) { return cut(this.getLabelForValue(v), n); }; };
-var hLabels = function (fmt) { return { display: true, color: '#d5ded9', anchor: 'end', align: 'end', offset: 2, clamp: true, font: { size: 11 }, formatter: fmt }; };
+var hLabels = function (fmt) { return { display: true, color: '#3d3358', anchor: 'end', align: 'end', offset: 2, clamp: true, font: { size: 11 }, formatter: fmt }; };
 function drawCharts(stats) {
   var txs = filteredTransactions();
   var need = function (id) { return wide() || UI.chart === id; };
@@ -760,8 +762,8 @@ function drawCharts(stats) {
       keys.forEach(function (k) { inc[k] = 0; exp[k] = 0; });
       txs.forEach(function (t) { var k = daily ? t.date : t.date.slice(0, 7); if (k in inc) (t.type === '收入' ? inc : exp)[k] += t.amount; });
       draw('cash', { type: 'line', data: { labels: keys.map(function (k) { return daily ? k.slice(5) : k; }), datasets: [
-        { label: '收入', data: keys.map(function (k) { return inc[k]; }), borderColor: C.accent, backgroundColor: 'rgba(61,206,146,.12)', fill: true, tension: .3, pointRadius: keys.length > 40 ? 0 : 3 },
-        { label: '支出', data: keys.map(function (k) { return exp[k]; }), borderColor: C.danger, backgroundColor: 'rgba(255,118,118,.08)', fill: true, tension: .3, pointRadius: keys.length > 40 ? 0 : 3 },
+        { label: '收入', data: keys.map(function (k) { return inc[k]; }), borderColor: C.accent, backgroundColor: 'rgba(109,74,255,.12)', fill: true, tension: .3, pointRadius: keys.length > 40 ? 0 : 3 },
+        { label: '支出', data: keys.map(function (k) { return exp[k]; }), borderColor: C.danger, backgroundColor: 'rgba(209,67,67,.08)', fill: true, tension: .3, pointRadius: keys.length > 40 ? 0 : 3 },
         { label: '净现金流', data: keys.map(function (k) { return inc[k] - exp[k]; }), borderColor: C.warn, borderDash: [5, 5], tension: .3, pointRadius: 0, borderWidth: 2 }
       ] }, options: { responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false }, plugins: { legend: { position: 'bottom' }, tooltip: { callbacks: { label: tipMoney } } }, scales: { x: { grid: { display: false }, ticks: { autoSkip: true, maxTicksLimit: 8, maxRotation: 0 } }, y: { ticks: { callback: function (v) { return '¥' + shortN(v); } } } } } });
     } else draw('cash', null);
@@ -1346,13 +1348,36 @@ async function overwriteLocal() {
   } catch (e) { toast(syncErrorText(e)); }
 }
 
+function isDemoOnly() {
+  if (!Store.projects.length) return true;
+  var names = Store.projects.map(function (p) { return p.name; }).sort().join('|');
+  return names === '翠湖苑 3-1-601|阳光花园 12-302';
+}
+async function loadSeedIfEmpty() {
+  if (localStorage.getItem('zx-seeded') === '1') return;
+  if (!isDemoOnly()) return;
+  try {
+    var res = await fetch('data/seed.json', { cache: 'no-store' });
+    if (!res.ok) return;
+    var d = await res.json();
+    if (!d || !Array.isArray(d.projects) || !d.projects.length) return;
+    Store.projects = d.projects;
+    Store.transactions = Array.isArray(d.transactions) ? d.transactions : [];
+    if (Array.isArray(d.expenseTypes) && d.expenseTypes.length) Store.expenseTypes = d.expenseTypes;
+    Store.expenseTypesUpdatedAt = d.expenseTypesUpdatedAt || '';
+    Store.tombs = d.tombstones && d.tombstones.projects ? d.tombstones : { projects: {}, transactions: {} };
+    localStorage.setItem('zx-seeded', '1');
+  } catch (e) {}
+}
+
 var booted = false;
-function init() {
+async function init() {
   if (booted) return; booted = true;
   $('filterBtn').innerHTML = icon('filter') + '<i class="badge" id="filterBadge" hidden></i>';
   $('syncBtn').innerHTML = icon('cloud') + '<i class="dot"></i>';
   $('moreBtn').innerHTML = icon('more');
   $('fab').innerHTML = icon('plus');
+  await loadSeedIfEmpty();
   migrate();
   Filter.load();
   try { var v = sessionStorage.getItem('zx-view'); if (v && NAV.some(function (n) { return n[0] === v; })) UI.view = v; } catch (e) {}
