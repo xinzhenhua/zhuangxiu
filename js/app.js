@@ -37,7 +37,7 @@ var STATUS = {
   normal: { cls: 'b-normal', text: '正常' }
 };
 var DEFAULTS = { owner: 'xinzhenhua', repo: 'zhuangxiu-data', branch: 'main', path: 'ledger.json', token: '' };
-var C = { accent: '#6d4aff', danger: '#d14343', warn: '#9a6408', info: '#3d6cb5', gray: '#d9d0f0' };
+var C = { accent: '#82448e', danger: '#c44b5c', warn: '#9a6408', info: '#543164', gray: '#c4bad4' };
 var charts = {};
 var UI = {
   view: 'home', sheet: null, batch: false, selected: new Set(), milestones: [],
@@ -711,13 +711,13 @@ function setupCharts() {
   if (!window.Chart || setupCharts.done) return;
   setupCharts.done = true;
   if (window.ChartDataLabels) { Chart.register(ChartDataLabels); Chart.defaults.plugins.datalabels.display = false; }
-  Chart.defaults.color = '#5c5470';
-  Chart.defaults.borderColor = 'rgba(76,42,140,.08)';
+  Chart.defaults.color = '#6a5676';
+  Chart.defaults.borderColor = 'rgba(84,49,100,.08)';
   Chart.defaults.font.family = getComputedStyle(document.body).fontFamily;
   Chart.defaults.font.size = 12;
   Chart.defaults.plugins.legend.labels.usePointStyle = true;
   Chart.defaults.plugins.legend.labels.boxWidth = 8;
-  Chart.defaults.plugins.tooltip.backgroundColor = '#2a2148';
+  Chart.defaults.plugins.tooltip.backgroundColor = '#3a2444';
   Chart.defaults.plugins.tooltip.borderColor = 'rgba(255,255,255,.12)';
   Chart.defaults.plugins.tooltip.titleColor = '#ffffff';
   Chart.defaults.plugins.tooltip.bodyColor = '#f3eefb';
@@ -741,7 +741,7 @@ function draw(id, cfg, opt) {
 }
 var tipMoney = function (ctx) { return ctx.dataset.label + ': ' + money(ctx.parsed[ctx.chart.options.indexAxis === 'y' ? 'x' : 'y']); };
 var catTick = function (n) { return function (v) { return cut(this.getLabelForValue(v), n); }; };
-var hLabels = function (fmt) { return { display: true, color: '#3d3358', anchor: 'end', align: 'end', offset: 2, clamp: true, font: { size: 11 }, formatter: fmt }; };
+var hLabels = function (fmt) { return { display: true, color: '#543164', anchor: 'end', align: 'end', offset: 2, clamp: true, font: { size: 11 }, formatter: fmt }; };
 function drawCharts(stats) {
   var txs = filteredTransactions();
   var need = function (id) { return wide() || UI.chart === id; };
@@ -785,7 +785,7 @@ function drawCharts(stats) {
       keys.forEach(function (k) { inc[k] = 0; exp[k] = 0; });
       txs.forEach(function (t) { var k = daily ? t.date : t.date.slice(0, 7); if (k in inc) (t.type === '收入' ? inc : exp)[k] += t.amount; });
       draw('cash', { type: 'line', data: { labels: keys.map(function (k) { return daily ? k.slice(5) : k; }), datasets: [
-        { label: '收入', data: keys.map(function (k) { return inc[k]; }), borderColor: C.accent, backgroundColor: 'rgba(109,74,255,.12)', fill: true, tension: .3, pointRadius: keys.length > 40 ? 0 : 3 },
+        { label: '收入', data: keys.map(function (k) { return inc[k]; }), borderColor: C.accent, backgroundColor: 'rgba(130,68,142,.14)', fill: true, tension: .3, pointRadius: keys.length > 40 ? 0 : 3 },
         { label: '支出', data: keys.map(function (k) { return exp[k]; }), borderColor: C.danger, backgroundColor: 'rgba(209,67,67,.08)', fill: true, tension: .3, pointRadius: keys.length > 40 ? 0 : 3 },
         { label: '净现金流', data: keys.map(function (k) { return inc[k] - exp[k]; }), borderColor: C.warn, borderDash: [5, 5], tension: .3, pointRadius: 0, borderWidth: 2 }
       ] }, options: { responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false }, plugins: { legend: { position: 'bottom' }, tooltip: { callbacks: { label: tipMoney } } }, scales: { x: { grid: { display: false }, ticks: { autoSkip: true, maxTicksLimit: 8, maxRotation: 0 } }, y: { ticks: { callback: function (v) { return '¥' + shortN(v); } } } } } });
@@ -869,7 +869,7 @@ function openSync() {
   openSheet('sync', sheetHead('GitHub 同步') +
     '<p class="help">同一枚令牌贴到手机和电脑，两边会自动合并账本。令牌只留在这台浏览器里，不会写进账本。</p>' + fileWarn +
     '<p class="help">公开的代码仓库不能放账。默认写到私有仓库 <b>zhuangxiu-data</b> 的 ledger.json。</p>' +
-    '<p class="help"><a href="https://github.com/settings/tokens/new?scopes=repo&description=装修记账同步" target="_blank" rel="noopener">创建经典令牌</a>，勾选 <b>repo</b>。生成后马上复制，GitHub 只显示一次。</p>' +
+    '<p class="help"><a href="https://github.com/settings/tokens/new?scopes=repo&description=装修记同步" target="_blank" rel="noopener">创建经典令牌</a>，勾选 <b>repo</b>。生成后马上复制，GitHub 只显示一次。</p>' +
     '<div class="field"><label>令牌</label><input class="input token" id="ghToken" type="password" value="' + esc(c.token) + '" autocomplete="off" spellcheck="false" data-autofocus></div>' +
     '<div class="field"><label>用户名</label><input class="input" id="ghOwner" value="' + esc(c.owner) + '"></div>' +
     '<div class="field"><label>仓库</label><input class="input" id="ghRepo" value="' + esc(c.repo) + '"></div>' +
@@ -976,7 +976,7 @@ function downloadBlob(blob, name) {
 }
 function backupData() {
   var data = { version: '4.0', exportTime: nowIso(), projects: Store.projects, transactions: Store.transactions, expenseTypes: Store.expenseTypes, expenseTypesUpdatedAt: Store.expenseTypesUpdatedAt, tombstones: Store.tombs };
-  downloadBlob(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }), '装修记账备份_' + today() + '.json');
+  downloadBlob(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }), '装修记备份_' + today() + '.json');
   toast('备份已下载');
 }
 function restoreData(file) {
@@ -1028,7 +1028,7 @@ function downloadTemplate() {
   var wb = XLSX.utils.book_new(), ws = XLSX.utils.aoa_to_sheet([headers].concat(sample));
   ws['!cols'] = headers.map(function () { return { wch: 22 }; });
   XLSX.utils.book_append_sheet(wb, ws, name.slice(0, 31));
-  XLSX.writeFile(wb, '装修记账_' + name + '_' + today() + '.xlsx');
+  XLSX.writeFile(wb, '装修记_' + name + '_' + today() + '.xlsx');
 }
 function parseImport(file) {
   if (needXlsx()) return;
@@ -1109,7 +1109,7 @@ function exportExcel() {
   var wb = XLSX.utils.book_new(), ws = XLSX.utils.aoa_to_sheet([headers].concat(data));
   ws['!cols'] = headers.map(function () { return { wch: 16 }; });
   XLSX.utils.book_append_sheet(wb, ws, name.slice(0, 31));
-  XLSX.writeFile(wb, '装修记账_' + name + '_' + today() + '.xlsx');
+  XLSX.writeFile(wb, '装修记_' + name + '_' + today() + '.xlsx');
 }
 function loadDemo() {
   var p1 = Data.upsertProject(null, '阳光花园 12-302', 150000, [
