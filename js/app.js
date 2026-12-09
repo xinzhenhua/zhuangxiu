@@ -955,16 +955,52 @@ function openProject(code) {
     '<button class="btn primary block" type="submit">' + (p ? '保存修改' : '保存项目') + '</button></form>');
   renderMilestones();
 }
-function fillTypes(active) {
-  var sel = $('transType'); if (!sel) return;
-  active = active || sel.value || '收入';
-  var types = ['收入'].concat(Store.expenseTypes.filter(function (t) { return t && t !== '收入'; }));
-  if (types.indexOf(active) < 0) types.push(active);
-  sel.innerHTML = types.map(function (t) {
-    return '<option value="' + esc(t) + '"' + (t === active ? ' selected' : '') + '>' + esc(t) + '</option>';
+function typeNames() {
+  return ['收入'].concat(Store.expenseTypes.filter(function (t) { return t && t !== '收入'; }));
+}
+function renderTypeList() {
+  var box = $('typeList'); if (!box || box.hidden) return;
+  var q = ($('typeSearch') && $('typeSearch').value || '').trim();
+  var ql = q.toLowerCase();
+  var names = typeNames();
+  var matched = names.filter(function (n) { return !ql || n.toLowerCase().indexOf(ql) >= 0; });
+  var current = $('transType') ? $('transType').value : '';
+  var html = matched.map(function (n) {
+    var x = n === '收入' ? '' : '<button type="button" class="combo-x" data-type-rm="' + esc(n) + '" aria-label="删除类型">×</button>';
+    return '<div class="combo-opt' + (n === current ? ' on' : '') + '" data-type-pick="' + esc(n) + '"><span>' + esc(n) + '</span>' + x + '</div>';
   }).join('');
-  var rm = $('rmCat');
-  if (rm) rm.hidden = sel.value === '收入';
+  if (q && names.indexOf(q) < 0) html += '<button type="button" class="combo-add" data-type-add="' + esc(q) + '">添加「' + esc(q) + '」</button>';
+  box.innerHTML = html || '<div class="empty">没有匹配的类型</div>';
+}
+function openTypeList() {
+  var box = $('typeList'); if (!box) return;
+  box.hidden = false;
+  renderTypeList();
+}
+function closeTypeList() {
+  var box = $('typeList'); if (box) box.hidden = true;
+}
+function pickType(name) {
+  if (!name || !$('transType') || !$('typeSearch')) return;
+  $('transType').value = name;
+  $('typeSearch').value = name;
+  closeTypeList();
+}
+function fillTypes(active) {
+  if (!$('transType') || !$('typeSearch')) return;
+  active = active || '收入';
+  if (typeNames().indexOf(active) < 0 && active !== '收入') Data.addExpenseType(active);
+  pickType(active);
+}
+function chosenType() {
+  var typed = ($('typeSearch') && $('typeSearch').value || '').trim();
+  if (!typed) return '';
+  var names = typeNames();
+  if (names.indexOf(typed) >= 0) return typed;
+  var hits = names.filter(function (n) { return n.toLowerCase().indexOf(typed.toLowerCase()) >= 0; });
+  if (hits.length) return null;
+  Data.addExpenseType(typed);
+  return typed;
 }
 function openTransaction(code, preset) {
   if (!Store.projects.length) { toast('请先新建项目'); openProject(); return; }
@@ -977,7 +1013,7 @@ function openTransaction(code, preset) {
     '<form id="transForm"><input type="hidden" id="transCode" value="' + esc(t ? t.code : '') + '">' +
     '<div class="field"><label>日期</label><input class="input" type="date" id="transDate" required value="' + esc(t ? t.date : today()) + '"></div>' +
     '<div class="field"><label>项目</label><select class="input" id="transProject" required><option value="">请选择</option>' + opts + '</select></div>' +
-    '<div class="field"><label>类型</label><select class="input" id="transType" required></select><div class="row-2" style="margin-top:8px"><input class="input" id="newCat" placeholder="自定义类型，如搬运费"><button type="button" class="btn" id="addCat">添加</button></div><button type="button" class="btn" id="rmCat" hidden>删除此类型</button></div>' +
+    '<div class="field"><label>类型</label><div class="combo" id="typeCombo"><input class="input" id="typeSearch" placeholder="搜索类型，没有就直接添加" autocomplete="off" enterkeyhint="search"><input type="hidden" id="transType"><div class="combo-list" id="typeList" hidden></div></div></div>' +
     '<div class="field"><label>金额（元）</label><input class="input" id="transAmount" type="number" step="0.01" inputmode="text" required value="' + (t ? esc(Math.abs(t.amount)) : '') + '" placeholder="0.00，退材料可填负数" data-autofocus><label class="refund"><input type="checkbox" id="refundFlag"' + (refund ? ' checked' : '') + '>退材料、退款，记成负数</label></div>' +
     '<button class="btn primary block" type="submit">' + (t ? '保存修改' : '保存记录') + '</button></form>');
   fillTypes(t ? t.type : '收入');
@@ -1201,6 +1237,7 @@ async function readSyncForm() {
 
 function bind() {
   document.addEventListener('click', function (e) {
+    if ($('typeList') && !$('typeList').hidden && !e.target.closest('#typeCombo')) closeTypeList();
     var nav = e.target.closest('[data-nav]');
     if (nav) {
       if (nav.dataset.nav === 'recv' && e.target.closest('.linkish')) UI.recvKind = 'all';
@@ -1266,8 +1303,12 @@ function bind() {
     }
     var msRm = e.target.closest('[data-ms-rm]');
     if (msRm) { UI.milestones.splice(+msRm.dataset.msRm, 1); renderMilestones(); return; }
-    if (e.target.id === 'addCat' || e.target.closest('#addCat')) { addCat(); return; }
-    if (e.target.id === 'rmCat') { removeCurrentType(); return; }
+    var typeRm = e.target.closest('[data-type-rm]');
+    if (typeRm) { removeTypeName(typeRm.dataset.typeRm); return; }
+    var typeAdd = e.target.closest('[data-type-add]');
+    if (typeAdd) { Data.addExpenseType(typeAdd.dataset.typeAdd); pickType(typeAdd.dataset.typeAdd); return; }
+    var typePick = e.target.closest('[data-type-pick]');
+    if (typePick) { pickType(typePick.dataset.typePick); return; }
     if (e.target.closest('[data-demo]')) { loadDemo(); return; }
     if (e.target.closest('#backupBtn')) { backupData(); return; }
     if (e.target.closest('#restoreBtn')) { $('restoreFile').click(); return; }
@@ -1293,11 +1334,6 @@ function bind() {
     if (e.target.closest('[data-dismiss]')) closeSheet();
   });
   document.addEventListener('change', function (e) {
-    if (e.target.id === 'transType') {
-      var rm = $('rmCat');
-      if (rm) rm.hidden = e.target.value === '收入';
-      return;
-    }
     if (e.target.dataset && e.target.dataset.pc) {
       if (e.target.checked) Filter.selected.add(e.target.dataset.pc); else Filter.selected.delete(e.target.dataset.pc);
       Filter.save();
@@ -1311,6 +1347,7 @@ function bind() {
     }
   });
   document.addEventListener('input', function (e) {
+    if (e.target.id === 'typeSearch') { openTypeList(); return; }
     if (e.target.id === 'homeQuery') {
       UI.homeKw = e.target.value;
       var holder = document.querySelector('.scope-projects');
@@ -1352,15 +1389,30 @@ function bind() {
     if (e.target.id === 'transForm') {
       e.preventDefault();
       var amount = parseFloat($('transAmount').value);
+      var type = chosenType();
       if (!$('transProject').value) { toast('请选择项目'); return; }
+      if (!type) { toast(type === null ? '点选列表里的类型，或把新类型写完整' : '请选择类型'); return; }
       if (!isFinite(amount) || amount === 0) { toast('金额不能为 0'); return; }
       if ($('refundFlag') && $('refundFlag').checked) amount = -Math.abs(amount);
-      Data.upsertTransaction($('transCode').value || null, $('transDate').value, $('transProject').value, $('transType').value, amount);
+      Data.upsertTransaction($('transCode').value || null, $('transDate').value, $('transProject').value, type, amount);
       closeSheet(); toast('记录已保存'); render();
     }
   });
+  document.addEventListener('focusin', function (e) {
+    if (e.target.id === 'typeSearch') openTypeList();
+  });
   document.addEventListener('keydown', function (e) {
-    if (e.key === 'Enter' && e.target.id === 'newCat') { e.preventDefault(); addCat(); }
+    if (e.key === 'Enter' && e.target.id === 'typeSearch') {
+      e.preventDefault();
+      var typed = e.target.value.trim();
+      var names = typeNames();
+      var hits = names.filter(function (n) { return !typed || n.toLowerCase().indexOf(typed.toLowerCase()) >= 0; });
+      if (names.indexOf(typed) >= 0) pickType(typed);
+      else if (hits.length === 1) pickType(hits[0]);
+      else if (typed && !hits.length) { Data.addExpenseType(typed); pickType(typed); }
+      return;
+    }
+    if (e.key === 'Escape' && $('typeList') && !$('typeList').hidden) { closeTypeList(); return; }
     if (e.key === 'Escape') {
       var no = $('confirmRoot').querySelector('[data-no]');
       if (no) { no.click(); return; }
@@ -1371,17 +1423,15 @@ function bind() {
   $('importFile').addEventListener('change', function (e) { if (e.target.files[0]) parseImport(e.target.files[0]); e.target.value = ''; });
   matchMedia('(min-width: 960px)').addEventListener('change', function () { render(); });
 }
-function addCat() {
-  var input = $('newCat'); if (!input) return;
-  var v = input.value.trim(); if (!v) return;
-  Data.addExpenseType(v); input.value = ''; fillTypes(v === '收入' ? '收入' : v);
-}
-async function removeCurrentType() {
-  var sel = $('transType'); if (!sel || sel.value === '收入') return;
-  var name = sel.value;
+async function removeTypeName(name) {
+  if (!name || name === '收入') return;
   var ok = await ask('删除这个类型？', '「' + name + '」会从列表里去掉。已经记过的账还在。', '删除', true);
   if (!ok) return;
-  if (Data.removeExpenseType(name)) fillTypes('收入');
+  var current = $('transType') && $('transType').value;
+  if (Data.removeExpenseType(name)) {
+    if (current === name) pickType('收入');
+    openTypeList();
+  }
 }
 async function runAct(act, code) {
   if (act === 'new-project') { openProject(); return; }

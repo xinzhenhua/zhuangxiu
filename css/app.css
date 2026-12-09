@@ -357,6 +357,20 @@ body.is-batch .fab { display: none; }
 .imp-row.ok { box-shadow: inset 3px 0 var(--accent); }
 .imp-row.er { box-shadow: inset 3px 0 var(--danger); color: #9a2d2d; }
 .ms-total { display: flex; justify-content: space-between; padding: 10px 4px; color: var(--accent); font-weight: 650; }
+.combo-list {
+  margin-top: 6px; max-height: 240px; overflow: auto;
+  border: 1px solid var(--line); border-radius: 12px; background: var(--surface);
+}
+.combo-list[hidden] { display: none; }
+.combo-opt, .combo-add {
+  width: 100%; min-height: 44px; display: flex; align-items: center; justify-content: space-between;
+  gap: 8px; padding: 0 8px 0 14px; text-align: left; color: var(--text);
+}
+.combo-opt.on { background: var(--accent-soft); color: var(--accent); font-weight: 650; }
+.combo-add { color: var(--accent); font-weight: 650; justify-content: flex-start; padding-left: 14px; }
+.combo-x {
+  width: 32px; height: 32px; border-radius: 50%; color: var(--muted); flex: none;
+}
 .refund {
   display: flex; align-items: center; gap: 8px;
   margin-top: 8px; color: var(--text-2); font-size: 14px;
