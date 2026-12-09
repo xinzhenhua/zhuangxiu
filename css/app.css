@@ -404,13 +404,22 @@ body.sheet-open { overflow: hidden; }
 .bar.pay span.full { background: #543164; }
 .stages { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
 .stages i {
-  display: block; text-align: center; font-style: normal; font-size: 11px; line-height: 18px;
-  border-radius: 999px; background: var(--surface-3); color: var(--muted);
+  display: block; text-align: center; font-style: normal; font-size: 12px; line-height: 1.25;
+  padding: 6px 2px; border-radius: 999px; background: var(--surface-3); color: var(--muted);
 }
 .stages i.on:nth-child(1) { background: #543164; color: #fff; }
 .stages i.on:nth-child(2) { background: #82448e; color: #fff; }
 .stages i.on:nth-child(3) { background: #9a7eab; color: #fff; }
 .stages i.on:nth-child(4) { background: #c9bdd4; color: #3a2444; }
+.stages i.live { animation: stage-blink 1.15s ease-in-out infinite; }
+@keyframes stage-blink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: .28; }
+}
+.stage-row { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
+.item-picks { display: flex; flex-wrap: wrap; gap: 6px; }
+.item-picks:empty { display: none; }
+.item-picks:not(:empty) { margin-bottom: 8px; }
 .tx-main { min-width: 0; }
 .tx-main span, .rcard .sub { color: var(--muted); font-size: 12px; }
 .imp-list { max-height: 280px; overflow: auto; }
@@ -445,6 +454,7 @@ body.sheet-open { overflow: hidden; }
   .phead { padding: 0 14px 8px; color: var(--muted); font-size: 12px; }
   .phead span:first-child { padding-top: 2px; }
   .pcard { margin: 0 0 8px; }
+  .pcard .tracks { grid-column: 1 / -1; }
   .pcard .metrics, .pcard .only-mobile { display: none; }
   .desk { display: block; font-variant-numeric: tabular-nums; }
   .chart-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
@@ -458,6 +468,10 @@ body.sheet-open { overflow: hidden; }
   .tx-actions { display: flex; gap: 6px; }
 }
 
+@media (max-width: 520px) {
+  .stages { grid-template-columns: 1fr 1fr; }
+}
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; }
+  .stages i.live { animation: none; }
 }
