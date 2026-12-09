@@ -571,19 +571,52 @@ function txSign(t) {
 }
 function dayTitle(d) { var td = today(); if (d === td) return '今天'; if (d === addDays(td, -1)) return '昨天'; return d; }
 
+function materialStage(type, key) {
+  type = String(type || '');
+  if (type.indexOf('材料') < 0) return false;
+  if (key === '水电') return type.indexOf('水电') >= 0;
+  if (key === '木') return type.indexOf('木') >= 0;
+  if (key === '瓦') return type.indexOf('瓦') >= 0;
+  if (key === '油') return type.indexOf('油') >= 0;
+  return false;
+}
+function workProgress(code) {
+  var totals = { '水电': 0, '木': 0, '瓦': 0, '油': 0 };
+  var steps = [{ key: '水电', name: '水电' }, { key: '木', name: '木工' }, { key: '瓦', name: '瓦工' }, { key: '油', name: '油工' }];
+  Store.transactions.forEach(function (t) {
+    if (t.projectCode !== code) return;
+    steps.forEach(function (s) { if (materialStage(t.type, s.key)) totals[s.key] += Number(t.amount) || 0; });
+  });
+  var stages = steps.map(function (s) { return { name: s.name, short: s.key, on: totals[s.key] > 0.005 }; });
+  var current = '未开工';
+  stages.forEach(function (s) { if (s.on) current = s.name; });
+  return { stages: stages, current: current };
+}
+function payLevel(ratio) {
+  if (ratio >= 99.5) return 'full';
+  if (ratio >= 60) return 'high';
+  if (ratio >= 30) return 'mid';
+  return 'low';
+}
 function projectCard(s) {
-  var ratio = s.contract > 0 ? Math.max(0, Math.min(100, s.allIncome / s.contract * 100)) : 0;
+  var ratio = s.contract > 0 ? Math.max(0, s.allIncome / s.contract * 100) : 0;
+  var width = Math.max(0, Math.min(100, ratio));
+  var work = workProgress(s.code);
   var open = UI.batch ? '' : ' data-open-project="' + esc(s.code) + '"';
   var tag = UI.batch ? 'label' : 'button';
   var chk = UI.batch ? '<input class="row-cb" type="checkbox" data-code="' + esc(s.code) + '"' + (UI.selected.has(s.code) ? ' checked' : '') + '>' : '';
+  var stages = work.stages.map(function (st) {
+    return '<i class="' + (st.on ? 'on' : '') + '">' + st.short + '</i>';
+  }).join('');
+  var tracks = '<div class="tracks"><div class="prow"><span class="k">收款</span><div class="bar pay" title="累计已收 / 合同"><span class="' + payLevel(ratio) + '" style="width:' + width.toFixed(1) + '%"></span></div><span class="pct">' + (s.contract > 0 ? ratio.toFixed(0) + '%' : '—') + '</span></div><div class="prow"><span class="k">施工</span><div class="stages" title="按水电、木、瓦、油的材料记账">' + stages + '</div><span class="pct">' + esc(work.current) + '</span></div></div>';
   return '<' + tag + (UI.batch ? '' : ' type="button"') + ' class="pcard"' + open + '>' +
-    '<div class="name-cell">' + chk + '<div><div class="name">' + esc(s.name) + '</div><div class="code">' + esc(s.code) + '</div></div></div>' +
+    '<div class="name-cell">' + chk + '<div class="name-block"><div class="name">' + esc(s.name) + '</div><div class="code">' + esc(s.code) + '</div>' + tracks + '</div></div>' +
     '<div class="desk">' + money(s.contract) + '</div>' +
-    '<div class="desk ' + '">' + money(s.income) + '</div>' +
+    '<div class="desk">' + money(s.income) + '</div>' +
     '<div class="desk ' + (s.pending > 0 ? 'warnc' : 'pos') + '">' + money(s.pending) + '</div>' +
     '<div class="desk ' + (s.profit >= 0 ? 'pos' : 'neg') + '">' + money(s.profit) + '</div>' +
     '<div class="desk ' + (s.profit >= 0 ? 'pos' : 'neg') + '">' + s.margin.toFixed(1) + '%</div>' +
-    '<div class="only-mobile"><div class="bar" title="累计收款"><span style="width:' + ratio.toFixed(1) + '%"></span></div><div class="metrics"><div class="metric"><span class="k">已收</span><span class="v">' + money(s.income) + '</span></div><div class="metric"><span class="k">待收</span><span class="v ' + (s.pending > 0 ? 'warnc' : 'pos') + '">' + money(s.pending) + '</span></div><div class="metric"><span class="k">利润</span><span class="v ' + (s.profit >= 0 ? 'pos' : 'neg') + '">' + money(s.profit) + '</span></div></div></div>' +
+    '<div class="only-mobile"><div class="metrics"><div class="metric"><span class="k">已收</span><span class="v">' + money(s.income) + '</span></div><div class="metric"><span class="k">待收</span><span class="v ' + (s.pending > 0 ? 'warnc' : 'pos') + '">' + money(s.pending) + '</span></div><div class="metric"><span class="k">利润</span><span class="v ' + (s.profit >= 0 ? 'pos' : 'neg') + '">' + money(s.profit) + '</span></div></div></div>' +
     '</' + tag + '>';
 }
 

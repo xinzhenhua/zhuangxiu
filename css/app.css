@@ -377,7 +377,26 @@ details summary { cursor: pointer; margin-bottom: 8px; }
 body.sheet-open { overflow: hidden; }
 
 .row-cb { width: 18px; height: 18px; accent-color: var(--danger); flex: none; }
-.name-cell { display: flex; gap: 10px; align-items: center; min-width: 0; }
+.name-cell { display: flex; gap: 10px; align-items: flex-start; min-width: 0; }
+.name-block { flex: 1; min-width: 0; }
+.tracks { margin-top: 8px; display: flex; flex-direction: column; gap: 6px; }
+.prow { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; gap: 8px; align-items: center; }
+.prow .k, .prow .pct { font-size: 11px; color: var(--muted); font-family: inherit; }
+.prow .pct { min-width: 36px; text-align: right; font-variant-numeric: tabular-nums; }
+.bar.pay { margin-top: 0; height: 8px; }
+.bar.pay span.low { background: #c44b5c; }
+.bar.pay span.mid { background: #9a6408; }
+.bar.pay span.high { background: #82448e; }
+.bar.pay span.full { background: #543164; }
+.stages { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+.stages i {
+  display: block; text-align: center; font-style: normal; font-size: 11px; line-height: 18px;
+  border-radius: 999px; background: var(--surface-3); color: var(--muted);
+}
+.stages i.on:nth-child(1) { background: #543164; color: #fff; }
+.stages i.on:nth-child(2) { background: #82448e; color: #fff; }
+.stages i.on:nth-child(3) { background: #9a7eab; color: #fff; }
+.stages i.on:nth-child(4) { background: #c9bdd4; color: #3a2444; }
 .tx-main { min-width: 0; }
 .tx-main span, .rcard .sub { color: var(--muted); font-size: 12px; }
 .imp-list { max-height: 280px; overflow: auto; }
@@ -406,12 +425,13 @@ body.sheet-open { overflow: hidden; }
   .plist { display: flex; flex-direction: column; gap: 0; }
   .phead, .pcard {
     display: grid;
-    grid-template-columns: minmax(160px, 1.6fr) repeat(4, minmax(72px, 1fr)) 72px;
-    gap: 8px; align-items: center;
+    grid-template-columns: minmax(220px, 2.1fr) repeat(4, minmax(72px, 1fr)) 72px;
+    gap: 8px; align-items: start;
   }
   .phead { padding: 0 14px 8px; color: var(--muted); font-size: 12px; }
+  .phead span:first-child { padding-top: 2px; }
   .pcard { margin: 0 0 8px; }
-  .pcard .metrics, .pcard .bar, .pcard .only-mobile { display: none; }
+  .pcard .metrics, .pcard .only-mobile { display: none; }
   .desk { display: block; font-variant-numeric: tabular-nums; }
   .chart-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
   .chart-card { margin: 0; }
