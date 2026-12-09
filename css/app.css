@@ -357,7 +357,11 @@ body.is-batch .fab { display: none; }
 .imp-row.ok { box-shadow: inset 3px 0 var(--accent); }
 .imp-row.er { box-shadow: inset 3px 0 var(--danger); color: #9a2d2d; }
 .ms-total { display: flex; justify-content: space-between; padding: 10px 4px; color: var(--accent); font-weight: 650; }
-.note { color: var(--warn); font-size: 12px; min-height: 1.2em; }
+.refund {
+  display: flex; align-items: center; gap: 8px;
+  margin-top: 8px; color: var(--text-2); font-size: 14px;
+}
+.refund input { width: 18px; height: 18px; accent-color: var(--accent); }
 .token { letter-spacing: .02em; }
 details { margin-top: 16px; color: var(--muted); font-size: 13px; }
 details summary { cursor: pointer; margin-bottom: 8px; }
