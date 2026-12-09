@@ -1330,7 +1330,72 @@ async function readSyncForm() {
   return true;
 }
 
+function bindPull() {
+  var startY = 0, startX = 0, pulling = false, armed = false, busy = false, blockClick = false;
+  var scroller = function () { return window.matchMedia('(min-width: 960px)').matches ? $('main') : document.scrollingElement; };
+  var atTop = function () {
+    var el = scroller();
+    if (!el || el === document.scrollingElement || el === document.documentElement || el === document.body) return (window.scrollY || document.documentElement.scrollTop || 0) <= 1;
+    return el.scrollTop <= 1;
+  };
+  var paint = function (h, text, state) {
+    var el = $('ptr'); if (!el) return;
+    el.style.height = Math.max(0, h) + 'px';
+    el.classList.toggle('ready', state === 'ready');
+    el.classList.toggle('busy', state === 'busy');
+    if ($('ptrText')) $('ptrText').textContent = text;
+  };
+  document.addEventListener('touchstart', function (e) {
+    if (busy || UI.sheet || e.touches.length !== 1) return;
+    if (e.target.closest('#sheetRoot, #confirmRoot, input, textarea, select, .combo-list, .time-grid, .pills, .switch')) return;
+    if (!atTop()) return;
+    startY = e.touches[0].clientY;
+    startX = e.touches[0].clientX;
+    pulling = true;
+    armed = false;
+  }, { passive: true });
+  document.addEventListener('touchmove', function (e) {
+    if (!pulling || busy) return;
+    var y = e.touches[0].clientY, x = e.touches[0].clientX;
+    var dy = y - startY, dx = x - startX;
+    if (!armed && Math.abs(dx) > Math.abs(dy) && Math.abs(dx) > 10) { pulling = false; paint(0, '下拉刷新', ''); return; }
+    if (dy <= 0 || !atTop()) { paint(0, '下拉刷新', ''); return; }
+    armed = true;
+    if (e.cancelable) e.preventDefault();
+    var h = Math.min(72, dy * 0.45);
+    paint(h, h > 48 ? '松开刷新' : '下拉刷新', h > 48 ? 'ready' : '');
+  }, { passive: false });
+  var end = function () {
+    if (!pulling) return;
+    var go = $('ptr') && $('ptr').classList.contains('ready');
+    pulling = false;
+    if (go) refreshFromPull();
+    else paint(0, '下拉刷新', '');
+  };
+  document.addEventListener('touchend', end);
+  document.addEventListener('touchcancel', end);
+  document.addEventListener('click', function (e) {
+    if (!blockClick) return;
+    blockClick = false;
+    e.preventDefault();
+    e.stopPropagation();
+  }, true);
+  async function refreshFromPull() {
+    busy = true;
+    blockClick = true;
+    paint(52, Sync.connected() ? '正在同步…' : '正在刷新…', 'busy');
+    try {
+      if (Sync.connected()) await Sync.pull({ manual: true });
+      else { render(); toast('未连接云端，已刷新本机'); }
+    } finally {
+      busy = false;
+      paint(0, '下拉刷新', '');
+      setTimeout(function () { blockClick = false; }, 400);
+    }
+  }
+}
 function bind() {
+  bindPull();
   document.addEventListener('click', function (e) {
     if ($('typeList') && !$('typeList').hidden && !e.target.closest('#typeCombo')) closeTypeList();
     if ($('itemList') && !$('itemList').hidden && !e.target.closest('#itemCombo')) closeItemList();

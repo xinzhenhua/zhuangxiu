@@ -35,6 +35,7 @@ body {
   font-size: 15px;
   line-height: 1.5;
   overflow-x: hidden;
+  overscroll-behavior-y: contain;
 }
 button, input, select { font: inherit; color: inherit; }
 button { cursor: pointer; background: none; border: 0; }
@@ -43,7 +44,18 @@ button:disabled { cursor: default; opacity: .45; }
 .i { width: 20px; height: 20px; display: block; flex: none; }
 
 .app { min-height: 100dvh; }
-.main { min-width: 0; }
+.main { min-width: 0; overscroll-behavior-y: contain; }
+.ptr {
+  height: 0; overflow: hidden; display: flex; align-items: center; justify-content: center; gap: 8px;
+  color: var(--muted); font-size: 13px;
+}
+.ptr-icon {
+  width: 16px; height: 16px; border-radius: 50%;
+  border: 2px solid var(--line-strong); border-top-color: var(--accent); flex: none;
+}
+.ptr.ready .ptr-icon { border-top-color: var(--accent); transform: rotate(180deg); }
+.ptr.busy .ptr-icon { animation: ptr-spin .7s linear infinite; }
+@keyframes ptr-spin { to { transform: rotate(360deg); } }
 
 .rail { display: none; }
 .brand { display: flex; gap: 12px; align-items: center; }
@@ -475,4 +487,5 @@ body.sheet-open { overflow: hidden; }
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; }
   .stages i.live { animation: none; }
+  .ptr.busy .ptr-icon { animation: none; }
 }
