@@ -41,7 +41,7 @@ var C = { accent: '#82448e', danger: '#c44b5c', warn: '#9a6408', info: '#543164'
 var charts = {};
 var UI = {
   view: 'home', sheet: null, batch: false, selected: new Set(), milestones: [],
-  chart: 'profit', txKind: 'all', recvKind: 'all', query: '', homeKw: '', items: [], pendingImport: null
+  chart: 'profit', txKind: 'all', recvKind: 'all', query: '', homeKw: '', items: [], site: 'build', pendingImport: null
 };
 
 function icon(name) {
@@ -203,6 +203,13 @@ var Data = {
     Filter.save();
     Store.save();
   },
+  setDone: function (code, done) {
+    var p = this.project(code); if (!p) return;
+    p.completed = !!done;
+    p.completedAt = done ? today() : '';
+    p.updatedAt = nowIso();
+    Store.save();
+  },
   upsertTransaction: function (code, date, projectCode, type, amount, meta) {
     meta = meta || {};
     var items = Array.isArray(meta.items) ? meta.items.map(function (n) { return String(n || '').trim(); }).filter(Boolean) : [];
@@ -296,9 +303,21 @@ var Filter = {
   }
 };
 
+function inSite(p) {
+  if (!p) return false;
+  if (UI.site === 'all') return true;
+  return UI.site === 'done' ? !!p.completed : !p.completed;
+}
+function siteName() { return UI.site === 'done' ? '完工' : UI.site === 'all' ? '全部工地' : '在建'; }
+function siteBar() {
+  if (!Store.projects.length) return '';
+  return '<div class="pills site-pills">' + [['build', '在建'], ['done', '完工'], ['all', '全部']].map(function (p) {
+    return '<button type="button" class="pill' + (UI.site === p[0] ? ' on' : '') + '" data-site="' + p[0] + '">' + p[1] + '</button>';
+  }).join('') + '</div>';
+}
 function computeStats() {
   var range = Filter.range(), sel = Filter.selected;
-  return Store.projects.filter(function (p) { return !sel.size || sel.has(p.code); }).map(function (p) {
+  return Store.projects.filter(function (p) { return inSite(p) && (!sel.size || sel.has(p.code)); }).map(function (p) {
     var all = Store.transactions.filter(function (t) { return t.projectCode === p.code; });
     var inRange = range ? all.filter(function (t) { return t.date >= range.start && t.date <= range.end; }) : all;
     var income = sum(inRange.filter(function (t) { return t.type === '收入'; }), function (t) { return t.amount; });
@@ -309,19 +328,21 @@ function computeStats() {
       contract: contract, income: income, expense: expense, allIncome: allIncome,
       profit: income - expense,
       margin: contract > 0 ? (income - expense) / contract * 100 : 0,
-      pending: Math.max(0, contract - allIncome)
+      pending: p.completed ? 0 : Math.max(0, contract - allIncome)
     });
   });
 }
 function filteredTransactions() {
   var range = Filter.range(), sel = Filter.selected;
   return Store.transactions.filter(function (t) {
-    return (!sel.size || sel.has(t.projectCode)) && (!range || (t.date >= range.start && t.date <= range.end));
+    var p = Data.project(t.projectCode);
+    return inSite(p) && (!sel.size || sel.has(t.projectCode)) && (!range || (t.date >= range.start && t.date <= range.end));
   }).sort(function (a, b) { return b.date.localeCompare(a.date) || String(b.code).localeCompare(String(a.code)); });
 }
 function computeReceivables() {
   var td = today(), soon = addDays(td, 7), items = [];
   Store.projects.forEach(function (project) {
+    if (!inSite(project) || project.completed) return;
     if (Filter.selected.size && !Filter.selected.has(project.code)) return;
     var incomes = Store.transactions.filter(function (t) { return t.projectCode === project.code && t.type === '收入'; }).sort(function (a, b) { return a.date.localeCompare(b.date); });
     var totalIncome = sum(incomes, function (t) { return t.amount; });
@@ -507,7 +528,7 @@ function paintSync() {
 function overdueCount() { return computeReceivables().filter(function (i) { return i.status === 'overdue'; }).length; }
 function scopeLine() {
   var n = Filter.selected.size;
-  var who = n ? ('已选 ' + n + ' 个项目') : '全部项目';
+  var who = n ? ('已选 ' + n + ' 个项目') : siteName();
   var time = Filter.label();
   return Filter.time.type === 'all' ? who + ' · ' + time : who + ' · ' + time + '（待收按累计）';
 }
@@ -630,9 +651,9 @@ function projectCard(s) {
   var stages = work.stages.map(function (st) {
     return '<i class="' + (st.on ? 'on' : '') + (st.live ? ' live' : '') + '">' + esc(st.name) + '</i>';
   }).join('');
-  var tracks = '<div class="tracks"><div class="prow"><span class="k">收款</span><div class="bar pay" title="累计已收 / 合同"><span class="' + payLevel(ratio) + '" style="width:' + width.toFixed(1) + '%"></span></div><span class="pct">' + (s.contract > 0 ? ratio.toFixed(0) + '%' : '—') + '</span></div><div class="stage-row"><span class="k">施工</span><div class="stages" title="当前：' + esc(work.current) + '。按水电、木工、瓦工、油工材料记账，当前阶段会闪">' + stages + '</div></div></div>';
+  var tracks = '<div class="tracks"><div class="prow"><span class="k">收款</span><div class="bar pay" title="' + (s.completed ? '已完工，尾款不再收取' : '累计已收 / 合同') + '"><span class="' + (s.completed ? 'full' : payLevel(ratio)) + '" style="width:' + width.toFixed(1) + '%"></span></div><span class="pct">' + (s.completed ? '已完工' : (s.contract > 0 ? ratio.toFixed(0) + '%' : '—')) + '</span></div><div class="stage-row"><span class="k">施工</span><div class="stages" title="当前：' + esc(work.current) + '。按水电、木工、瓦工、油工材料记账，当前阶段会闪">' + stages + '</div></div></div>';
   return '<' + tag + (UI.batch ? '' : ' type="button"') + ' class="pcard"' + open + '>' +
-    '<div class="name-cell">' + chk + '<div class="name-block"><div class="name">' + esc(s.name) + '</div><div class="code">' + esc(s.code) + '</div></div></div>' +
+    '<div class="name-cell">' + chk + '<div class="name-block"><div class="name">' + esc(s.name) + (s.completed ? ' <span class="badge b-paid">已完工</span>' : '') + '</div><div class="code">' + esc(s.code) + (s.completedAt ? ' · ' + esc(s.completedAt) : '') + '</div></div></div>' +
     '<div class="desk">' + money(s.contract) + '</div>' +
     '<div class="desk">' + money(s.income) + '</div>' +
     '<div class="desk ' + (s.pending > 0 ? 'warnc' : 'pos') + '">' + money(s.pending) + '</div>' +
@@ -650,7 +671,7 @@ function homeScope() {
   }).join('');
   var kw = (UI.homeKw || '').trim().toLowerCase();
   var projects = Store.projects.filter(function (p) {
-    return !kw || p.name.toLowerCase().indexOf(kw) >= 0 || p.code.toLowerCase().indexOf(kw) >= 0;
+    return inSite(p) && (!kw || p.name.toLowerCase().indexOf(kw) >= 0 || p.code.toLowerCase().indexOf(kw) >= 0);
   });
   var chips = projects.map(function (p) {
     var on = Filter.selected.has(p.code);
@@ -679,6 +700,9 @@ function renderHome(stats) {
   if (!Store.projects.length) {
     return banner + '<div class="empty"><strong>还没有项目</strong>先建一个工地账。示例数据只写在这台设备上，方便看版式。<div><button type="button" class="btn primary" data-act="new-project">新建项目</button> <button type="button" class="btn" data-demo>载入示例</button></div></div>';
   }
+  if (!stats.length) {
+    return banner + '<div class="empty"><strong>当前是' + siteName() + '</strong>这里没有工地。可以切到「完工」或「全部」。</div>';
+  }
   return banner + homeScope() +
     '<section class="hero"><div class="label">毛利润 · 已结算</div><div class="num ' + (net >= 0 ? 'pos' : 'neg') + '">' + money(net) + '</div><div class="hint">收入 − 支出' + (Filter.time.type === 'all' ? '' : ' · 当前为' + esc(Filter.label())) + '</div></section>' +
     '<section class="stats">' +
@@ -700,7 +724,7 @@ function shownProjects(stats) {
 function renderProjects(stats) {
   var list = shownProjects(stats);
   return '<div class="finder"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="6"/><path d="M20 20l-3.5-3.5"/></svg><input id="projQuery" value="' + esc(UI.query) + '" placeholder="在项目里查找" autocomplete="off"></div>' +
-    (list.length ? '<div class="phead"><span>项目</span><span>合同</span><span>已收</span><span>待收</span><span>利润</span><span>毛利率</span></div><div class="plist" id="projList">' + list.map(projectCard).join('') + '</div>' : '<div class="empty"><strong>没有匹配的项目</strong>换个词，或清掉上面的统计筛选。</div>');
+    (list.length ? '<div class="phead"><span>项目</span><span>合同</span><span>已收</span><span>待收</span><span>利润</span><span>毛利率</span></div><div class="plist" id="projList">' + list.map(projectCard).join('') + '</div>' : '<div class="empty"><strong>没有' + siteName() + '的项目</strong>换个词，或切到「完工」「全部」。</div>');
 }
 function renderTx() {
   var list = filteredTransactions().filter(function (t) {
@@ -745,11 +769,12 @@ function batchBar(codes) {
   return '<div class="batch-bar"><span>已选 <strong>' + UI.selected.size + '</strong> 项</span><button type="button" class="btn" id="batchAll">全选</button><button type="button" class="btn danger" id="batchOk">删除</button><button type="button" class="btn" id="batchCancel">取消</button></div>';
 }
 function viewHTML(stats) {
-  if (UI.view === 'home') return renderHome(stats);
-  if (UI.view === 'projects') return renderProjects(stats) + batchBar(stats.map(function (s) { return s.code; }));
-  if (UI.view === 'tx') return renderTx();
-  if (UI.view === 'recv') return renderRecv();
-  return renderCharts();
+  var bar = siteBar();
+  if (UI.view === 'home') return bar + renderHome(stats);
+  if (UI.view === 'projects') return bar + renderProjects(stats) + batchBar(stats.map(function (s) { return s.code; }));
+  if (UI.view === 'tx') return bar + renderTx();
+  if (UI.view === 'recv') return bar + renderRecv();
+  return bar + renderCharts();
 }
 function render() {
   Object.keys(charts).forEach(function (id) { charts[id].destroy(); delete charts[id]; });
@@ -1093,7 +1118,13 @@ function openDetail(code) {
     var sign = txSign(t);
     return '<div class="ms-item"><div><div class="code">' + esc(t.date) + ' · ' + esc(t.type) + (txDetail(t) ? ' · ' + esc(txDetail(t)) : '') + '</div></div><b class="' + sign.cls + '">' + sign.text + '</b></div>';
   }).join('') || '<div class="empty">还没有收支</div>';
-  openSheet('detail', sheetHead(esc(p.name)) + '<p class="code">' + esc(p.code) + '</p><div class="metrics"><div class="metric"><span class="k">合同</span><span class="v">' + money(stats.contract || p.budget || 0) + '</span></div><div class="metric"><span class="k">累计已收</span><span class="v">' + money(stats.allIncome || 0) + '</span></div><div class="metric"><span class="k">待收</span><span class="v">' + money(stats.pending || 0) + '</span></div></div><div class="block-h" style="margin-top:16px"><h2>收款节点</h2></div>' + ms + '<div class="block-h"><h2>最近收支</h2></div>' + tx + '<div class="row-2" style="margin-top:12px"><button type="button" class="btn primary" data-act="new-trans" data-code="' + esc(code) + '">记一笔</button><button type="button" class="btn" data-act="edit-project" data-code="' + esc(code) + '">编辑</button></div><button type="button" class="btn block" style="margin-top:8px" data-act="del-project" data-code="' + esc(code) + '">删除项目</button>', true);
+  var done = !!p.completed;
+  var pendingText = done ? '已免除' : money(stats.pending || 0);
+  var note = done ? '<p class="help">已于 ' + esc(p.completedAt || '') + ' 完工。尾款不再收取，结算按已收金额。</p>' : '';
+  var finish = done
+    ? '<button type="button" class="btn block" style="margin-top:8px" data-act="reopen" data-code="' + esc(code) + '">恢复在建</button>'
+    : '<button type="button" class="btn primary block" style="margin-top:8px" data-act="finish" data-code="' + esc(code) + '">完工</button>';
+  openSheet('detail', sheetHead(esc(p.name)) + '<p class="code">' + esc(p.code) + (done ? ' · 已完工' : '') + '</p>' + note + '<div class="metrics"><div class="metric"><span class="k">合同</span><span class="v">' + money(stats.contract || p.budget || 0) + '</span></div><div class="metric"><span class="k">累计已收</span><span class="v">' + money(stats.allIncome || 0) + '</span></div><div class="metric"><span class="k">待收</span><span class="v">' + pendingText + '</span></div></div><div class="block-h" style="margin-top:16px"><h2>收款节点</h2></div>' + (done ? '<div class="empty">已完工，未收尾款不再计入应收。</div>' : ms) + '<div class="block-h"><h2>最近收支</h2></div>' + tx + '<div class="row-2" style="margin-top:12px"><button type="button" class="btn" data-act="new-trans" data-code="' + esc(code) + '">记一笔</button><button type="button" class="btn" data-act="edit-project" data-code="' + esc(code) + '">编辑</button></div>' + finish + '<button type="button" class="btn block" style="margin-top:8px" data-act="del-project" data-code="' + esc(code) + '">删除项目</button>', true);
 }
 function openTxActions(code) {
   var t = Store.transactions.find(function (x) { return x.code === code; }); if (!t) return;
@@ -1303,6 +1334,12 @@ function bind() {
   document.addEventListener('click', function (e) {
     if ($('typeList') && !$('typeList').hidden && !e.target.closest('#typeCombo')) closeTypeList();
     if ($('itemList') && !$('itemList').hidden && !e.target.closest('#itemCombo')) closeItemList();
+    var site = e.target.closest('[data-site]');
+    if (site) {
+      UI.site = site.dataset.site;
+      try { localStorage.setItem('zx-site', UI.site); } catch (err) {}
+      render(); return;
+    }
     var nav = e.target.closest('[data-nav]');
     if (nav) {
       if (nav.dataset.nav === 'recv' && e.target.closest('.linkish')) UI.recvKind = 'all';
@@ -1367,7 +1404,7 @@ function bind() {
       $('msAmount').value = ''; $('msNote').value = ''; renderMilestones(); return;
     }
     var msRm = e.target.closest('[data-ms-rm]');
-    if (msRm) { UI.milestones.splice(+msRm.dataset.msRm, 1); renderMilestones(); return; }
+    if (msRm) { removeMilestone(+msRm.dataset.msRm); return; }
     var itemRm = e.target.closest('[data-item-rm]');
     if (itemRm) { UI.items.splice(+itemRm.dataset.itemRm, 1); renderItemPicks(); return; }
     var itemAdd = e.target.closest('[data-item-add]');
@@ -1426,7 +1463,7 @@ function bind() {
       if (!holder) return;
       var kw = UI.homeKw.trim().toLowerCase();
       var projects = Store.projects.filter(function (p) {
-        return !kw || p.name.toLowerCase().indexOf(kw) >= 0 || p.code.toLowerCase().indexOf(kw) >= 0;
+        return inSite(p) && (!kw || p.name.toLowerCase().indexOf(kw) >= 0 || p.code.toLowerCase().indexOf(kw) >= 0);
       });
       holder.innerHTML = projects.length ? projects.map(function (p) {
         var on = Filter.selected.has(p.code);
@@ -1506,9 +1543,20 @@ function bind() {
   $('importFile').addEventListener('change', function (e) { if (e.target.files[0]) parseImport(e.target.files[0]); e.target.value = ''; });
   matchMedia('(min-width: 960px)').addEventListener('change', function () { render(); });
 }
+async function confirmTwice(title, text) {
+  var first = await ask(title, text, '继续', true);
+  if (!first) return false;
+  return ask('再次确认删除', '这是第二次确认。点「确认删除」才会真正删掉。', '确认删除', true);
+}
+async function removeMilestone(i) {
+  var m = UI.milestones[i]; if (!m) return;
+  var ok = await confirmTwice('删除这个收款节点？', (m.date || '') + ' ' + money(m.amount) + (m.note ? ' · ' + m.note : ''));
+  if (!ok) return;
+  UI.milestones.splice(i, 1); renderMilestones();
+}
 async function removeTypeName(name) {
   if (!name || name === '收入') return;
-  var ok = await ask('删除这个类型？', '「' + name + '」会从列表里去掉。已经记过的账还在。', '删除', true);
+  var ok = await confirmTwice('删除这个类型？', '「' + name + '」会从列表里去掉。已经记过的账还在。');
   if (!ok) return;
   var current = $('transType') && $('transType').value;
   if (Data.removeExpenseType(name)) {
@@ -1524,14 +1572,27 @@ async function runAct(act, code) {
   if (act === 'batch') {
     UI.batch = !UI.batch; UI.selected.clear(); closeSheet(); render(); return;
   }
+  if (act === 'finish') {
+    var job = Data.project(code); if (!job) return;
+    var got = sum(Store.transactions.filter(function (t) { return t.projectCode === code && t.type === '收入'; }), function (t) { return t.amount; });
+    var left = Math.max(0, (job.budget || 0) - got);
+    var okFinish = await ask('标记完工？', '「' + job.name + '」会归档。未收尾款 ' + money(left) + ' 不再收取，待收变为 0，结算按已收金额。', '完工');
+    if (!okFinish) return;
+    Data.setDone(code, true); closeSheet(); toast('已完工，尾款不再收取'); render(); return;
+  }
+  if (act === 'reopen') {
+    var back = await ask('恢复为在建？', '工地回到在建列表，未收尾款会重新计入待收。', '恢复');
+    if (!back) return;
+    Data.setDone(code, false); closeSheet(); toast('已恢复在建'); render(); return;
+  }
   if (act === 'del-project') {
     var p = Data.project(code); if (!p) return;
-    var ok = await ask('删除这个项目？', '「' + p.name + '」和它下面的收支会一起删掉，其他设备同步后也会消失。', '删除', true);
+    var ok = await confirmTwice('删除这个项目？', '「' + p.name + '」和它下面的收支会一起删掉，其他设备同步后也会消失。');
     if (!ok) return;
     Data.deleteProject(code); closeSheet(); toast('已删除'); render();
   }
   if (act === 'del-trans') {
-    var ok2 = await ask('删除这笔收支？', '删掉后，已连接的设备会一起去掉。', '删除', true);
+    var ok2 = await confirmTwice('删除这笔收支？', '删掉后，已连接的设备会一起去掉。');
     if (!ok2) return;
     Data.deleteTransaction(code); closeSheet(); toast('已删除'); render();
   }
@@ -1539,7 +1600,7 @@ async function runAct(act, code) {
 async function batchDelete() {
   if (!UI.selected.size) { toast('先勾选要删除的项'); return; }
   var isTrans = UI.view === 'tx';
-  var ok = await ask('删除选中的 ' + UI.selected.size + ' 项？', isTrans ? '这些收支会从所有已同步的设备去掉。' : '项目和项目下的收支会一起删除。', '删除', true);
+  var ok = await confirmTwice('删除选中的 ' + UI.selected.size + ' 项？', isTrans ? '这些收支会从所有已同步的设备去掉。' : '项目和项目下的收支会一起删除。');
   if (!ok) return;
   Array.from(UI.selected).forEach(function (code) { isTrans ? Data.deleteTransaction(code) : Data.deleteProject(code); });
   UI.batch = false; UI.selected.clear(); toast('已删除'); render();
@@ -1616,6 +1677,7 @@ async function init() {
   await loadSeedIfEmpty();
   migrate();
   Filter.load();
+  try { var site = localStorage.getItem('zx-site'); if (site === 'done' || site === 'all' || site === 'build') UI.site = site; } catch (e) {}
   try { var v = sessionStorage.getItem('zx-view'); if (v && NAV.some(function (n) { return n[0] === v; })) UI.view = v; } catch (e) {}
   bind();
   render();

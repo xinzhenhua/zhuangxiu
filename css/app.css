@@ -419,7 +419,8 @@ body.sheet-open { overflow: hidden; }
 .stage-row { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
 .item-picks { display: flex; flex-wrap: wrap; gap: 6px; }
 .item-picks:empty { display: none; }
-.item-picks:not(:empty) { margin-bottom: 8px; }
+.site-pills { margin-bottom: 12px; }
+.name .badge { margin-left: 6px; vertical-align: 1px; }
 .tx-main { min-width: 0; }
 .tx-main span, .rcard .sub { color: var(--muted); font-size: 12px; }
 .imp-list { max-height: 280px; overflow: auto; }
